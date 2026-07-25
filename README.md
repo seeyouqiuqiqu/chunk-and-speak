@@ -177,12 +177,9 @@ AI_MODEL=your-model-name
 chunk-and-speak/
 ├─ client/          # React 前端
 ├─ server/          # Express 后端
-├─ docs/            # 设计文档（含代码逻辑说明）
 ├─ package.json     # 根脚本（install:all / dev / build / start）
 └─ README.md
 ```
-
-更深入的架构与设计说明见：[docs/CODE_DESIGN.md](./docs/CODE_DESIGN.md)。
 
 ## Roadmap
 
