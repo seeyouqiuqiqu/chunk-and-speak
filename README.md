@@ -1,8 +1,10 @@
 # Chunk & Speak
 
-**把「能读懂」变成「能说出口」。**
+**Turn words and sentences into speakable English.**  
+An AI-powered lexical chunking tool for vocabulary deep dives, natural rewrites, and Chinese-to-English conversation.
 
-面向中文母语英语学习者的开源工具：用 **语块学习法（Lexical Chunking）** 拆解英文，或把中文想法转成地道口语——不是逐字翻译，而是帮你说出母语者会说的那句。
+**把单词和句子变成能说出口的英语。**  
+面向中文母语学习者的 AI 语块学习工具：词汇精讲、地道口语改写、中文转自然对话表达。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg)](./LICENSE)
 [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white)](https://react.dev/)
