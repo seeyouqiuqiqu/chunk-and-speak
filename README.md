@@ -1,12 +1,44 @@
 # Chunk & Speak
 
-英语语块拆解与口语转化器。输入一段英文，应用会调用大模型进行语块拆解，并将偏书面表达转化为地道口语，结果以流式 Markdown 实时展示。
+**把「能读懂」变成「能说出口」。**
 
-支持三种解析模式（可自动识别，也可手动切换）：
+面向中文母语英语学习者的开源工具：用 **语块学习法（Lexical Chunking）** 拆解英文，或把中文想法转成地道口语——不是逐字翻译，而是帮你说出母语者会说的那句。
 
-- **词汇精讲**：输入 1～2 个英文单词（如 `actually`、`work out`）
-- **语块拆解**：输入 3 个及以上单词的英文句子或段落
-- **中文转口语**：输入中文（含中英混合），生成地道英语口语多版本表达
+[![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg)](./LICENSE)
+[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white)](https://react.dev/)
+[![Streaming](https://img.shields.io/badge/LLM-Streaming-orange)](#)
+
+<p align="center">
+  <strong>试一句中文 · 拆一段英文 · 精讲一个词</strong><br/>
+  <sub>流式输出 · 一键复制 · OpenAI 兼容（含智谱等）</sub>
+</p>
+
+---
+
+## 为什么值得 Star？
+
+| 痛点 | Chunk & Speak 怎么做 |
+|------|----------------------|
+| 词典只给释义，不会用 | **词汇精讲**：语气、搭配、误用提醒、可套用句型 |
+| 长难句看懂但说不出来 | **语块拆解**：提取可复用语块 + 正式/随性双版本口语改写 |
+| 中式英语尴尬 | **中文转口语**：意图理解 → 最推荐表达 → 日常/随性/礼貌三语气 |
+| 工具又慢又封闭 | **真流式**打字机体验，自托管，Key 只留在后端 |
+
+如果你也在用「语块 / 口语输出」学英语，欢迎 Star 关注后续：**历史记录 · 收藏语块 · 间隔复习**。
+
+---
+
+## 三种模式，自动识别
+
+| 模式 | 你输入什么 | 你得到什么 |
+|------|------------|------------|
+| **词汇精讲** | `actually` / `work out` | 语感、词性表、高频搭配、近义对比、口语例句 |
+| **语块拆解** | 英文句子或段落 | 语块表、必背搭配、自然/随性双改写、转化逻辑 |
+| **中文转口语** | 中文或中英混合 | 意图分析、最推荐英文、三种语气、可复用语块与句型 |
+
+也可以手动切换：**自动识别｜英文解析｜中文转口语**。
+
+---
 
 ## 技术栈
 
@@ -23,8 +55,8 @@
 ## 安装
 
 ```bash
-git clone <repo-url>
-cd lexical_chunk_tool
+git clone https://github.com/seeyouqiuqiqu/chunk-and-speak.git
+cd chunk-and-speak
 npm run install:all
 ```
 
@@ -86,10 +118,15 @@ npm run start    # 启动后端（需自行托管 client/dist 或使用 CDN）
 **请求：**
 
 ```json
-{ "text": "The English text entered by the user." }
+{
+  "text": "我今天可能会晚一点到。",
+  "mode": "auto"
+}
 ```
 
-**成功：** `Content-Type: text/plain; charset=utf-8` 流式返回 Markdown 文本。
+`mode` 可选：`auto` | `english` | `chinese_to_english`（或具体的 `vocabulary` / `chunk`）。
+
+**成功：** `Content-Type: text/plain; charset=utf-8` 流式返回 Markdown；响应头 `X-Parse-Mode` 标明实际模式。
 
 **错误（流式开始前）：**
 
@@ -140,15 +177,22 @@ AI_MODEL=your-model-name
 chunk-and-speak/
 ├─ client/          # React 前端
 ├─ server/          # Express 后端
+├─ docs/            # 设计文档（含代码逻辑说明）
 ├─ package.json     # 根脚本（install:all / dev / build / start）
 └─ README.md
 ```
+
+更深入的架构与设计说明见：[docs/CODE_DESIGN.md](./docs/CODE_DESIGN.md)。
 
 ## Roadmap
 
 - [ ] 解析结果持久化到数据库（历史记录、收藏语块）
 - [ ] 用户体系与多设备同步
 - [ ] 语块复习模式（间隔重复）
+
+## 贡献
+
+欢迎 Issue / PR：修 bug、改文案、加模式、补测试都可以。若这个小工具帮到了你的口语练习，请给一个 **Star**，这是继续打磨最大的动力。
 
 ## License
 
