@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import rehypeSanitize from 'rehype-sanitize'
 import CopyButton from './CopyButton.jsx'
 import LoadingSpinner from './LoadingSpinner.jsx'
+import ChineseToEnglishOutput from './ChineseToEnglishOutput.jsx'
 import {
   splitMainSections,
   parseOralVersions,
@@ -12,7 +13,11 @@ import {
   splitListItems,
   parseRecommendedPattern,
 } from '../utils/markdownSections.js'
-import { getModeLabel } from '../utils/wordUtils.js'
+import {
+  PARSE_MODES,
+  getModeLabel,
+  getModeBadgeClass,
+} from '../utils/wordUtils.js'
 
 const markdownComponents = {
   h2: ({ children }) => (
@@ -224,11 +229,14 @@ function VocabularySections({ sections }) {
 
 function inferModeFromSections(sections) {
   const titles = sections.map((s) => s.title).join(' ')
+  if (/原句意图|最推荐表达|不同语气|关键口语语块|直接套用句型/.test(titles)) {
+    return PARSE_MODES.CHINESE_TO_ENGLISH
+  }
   if (/核心含义|词性|近义表达|真实口语应用|使用提醒/.test(titles)) {
-    return 'vocabulary'
+    return PARSE_MODES.VOCABULARY
   }
   if (/语感速览|语块拆解|地道口语|书面转口语/.test(titles)) {
-    return 'chunk'
+    return PARSE_MODES.CHUNK
   }
   return null
 }
@@ -237,7 +245,7 @@ export default function OutputPanel({ content, isLoading, error, mode }) {
   const sections = useMemo(() => splitMainSections(content), [content])
   const hasContent = Boolean(content?.trim())
   const resolvedMode =
-    mode || inferModeFromSections(sections) || 'chunk'
+    mode || inferModeFromSections(sections) || PARSE_MODES.CHUNK
 
   if (error && !hasContent) {
     return (
@@ -258,7 +266,7 @@ export default function OutputPanel({ content, isLoading, error, mode }) {
         <div className="flex flex-col items-center justify-center py-12 text-center text-gray-400">
           <p className="text-base text-gray-500">解析结果会显示在这里</p>
           <p className="mt-1 text-sm">
-            输入单词、短语或句子，查看语块拆解或词汇精讲。
+            支持英文词汇精讲、语块拆解，或将中文转为地道口语。
           </p>
         </div>
       </section>
@@ -275,11 +283,7 @@ export default function OutputPanel({ content, isLoading, error, mode }) {
         <h2 className="text-lg font-bold text-amber-800">解析结果</h2>
         {resolvedMode && (
           <span
-            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-              resolvedMode === 'vocabulary'
-                ? 'bg-sky-100 text-sky-800'
-                : 'bg-amber-100 text-amber-800'
-            }`}
+            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${getModeBadgeClass(resolvedMode)}`}
           >
             {getModeLabel(resolvedMode)}
           </span>
@@ -299,8 +303,10 @@ export default function OutputPanel({ content, isLoading, error, mode }) {
         </div>
       )}
 
-      {sections.length > 0 ? (
-        resolvedMode === 'vocabulary' ? (
+      {resolvedMode === PARSE_MODES.CHINESE_TO_ENGLISH ? (
+        <ChineseToEnglishOutput content={content} />
+      ) : sections.length > 0 ? (
+        resolvedMode === PARSE_MODES.VOCABULARY ? (
           <VocabularySections sections={sections} />
         ) : (
           <ChunkSections sections={sections} />

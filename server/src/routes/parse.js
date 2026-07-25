@@ -1,6 +1,10 @@
 import { Router } from 'express'
 import { getPromptsForText } from '../prompts.js'
-import { countEnglishWords, detectParseMode } from '../wordUtils.js'
+import {
+  containsChinese,
+  detectParseMode,
+  hasMeaningfulContent,
+} from '../wordUtils.js'
 
 const router = Router()
 
@@ -13,29 +17,60 @@ function getUpstreamErrorStatus(status) {
   return 502
 }
 
+function validationErrorForMode(mode, requestedMode) {
+  if (requestedMode === 'chinese_to_english' || mode === 'chinese_to_english') {
+    return '请输入需要转换的中文内容'
+  }
+  if (requestedMode === 'english') {
+    return '请输入有效的英文单词、短语或句子'
+  }
+  return '请输入有效的英文单词、短语、句子，或想表达的中文'
+}
+
 router.post('/', async (req, res) => {
-  const { text } = req.body ?? {}
+  const { text, mode: requestedModeRaw } = req.body ?? {}
+  const requestedMode = (requestedModeRaw || 'auto').toString().trim() || 'auto'
 
   if (typeof text !== 'string') {
-    return res.status(400).json({ error: '请输入需要解析的英文内容' })
+    return res.status(400).json({ error: '请输入需要解析的内容' })
   }
 
   const trimmed = text.trim()
-  if (!trimmed) {
-    return res.status(400).json({ error: '请输入需要解析的英文内容' })
+  if (!trimmed || !hasMeaningfulContent(trimmed)) {
+    const msg =
+      requestedMode === 'chinese_to_english'
+        ? '请输入需要转换的中文内容'
+        : '请输入需要解析的内容'
+    return res.status(400).json({ error: msg })
   }
 
   if (trimmed.length > MAX_CHARS) {
-    return res.status(400).json({ error: `文本过长，请控制在 ${MAX_CHARS} 个字符以内` })
+    return res.status(400).json({ error: '输入内容过长，请缩短后重试' })
   }
 
-  const wordCount = countEnglishWords(trimmed)
-  if (wordCount < 1) {
-    return res.status(400).json({ error: '请输入有效的英文单词、短语或句子' })
+  let mode
+  try {
+    mode = detectParseMode(trimmed, requestedMode)
+  } catch {
+    return res.status(400).json({ error: '不支持的解析模式' })
   }
 
-  const mode = detectParseMode(trimmed)
-  const { systemPrompt, userPrompt } = getPromptsForText(trimmed)
+  if (mode === 'invalid') {
+    return res.status(400).json({
+      error: validationErrorForMode(mode, requestedMode),
+    })
+  }
+
+  // 英文解析模式下输入以中文为主时仍可继续，但不进入中文 Prompt
+  if (
+    requestedMode === 'english' &&
+    containsChinese(trimmed) &&
+    mode !== 'chinese_to_english'
+  ) {
+    // 仅记录，不拦截；前端已提示用户
+  }
+
+  const { systemPrompt, userPrompt } = getPromptsForText(trimmed, requestedMode)
 
   const baseURL = process.env.AI_BASE_URL?.replace(/\/$/, '')
   const apiKey = process.env.AI_API_KEY
@@ -51,9 +86,6 @@ router.post('/', async (req, res) => {
     upstreamController.abort('first_byte_timeout')
   }, timeoutMs)
 
-  // 前端断开时立刻中止上游请求。
-  // 注意：必须监听 res 而非 req——req 在请求体读取完毕后就会触发 close，
-  // 会导致每个请求都被误判为“客户端已断开”。
   const onClientClose = () => {
     if (res.writableEnded) return
     clearTimeout(firstByteTimer)
@@ -143,7 +175,6 @@ router.post('/', async (req, res) => {
     if (aborted) {
       const reason = upstreamController.signal.reason
       if (reason === 'client_closed' || req.aborted) {
-        // 客户端已断开，无需再写响应
         return
       }
       if (!res.headersSent) {

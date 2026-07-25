@@ -117,3 +117,62 @@ export function parseRecommendedPattern(body) {
 
   return { tips, pattern, exampleEn, exampleZh }
 }
+
+/** 提取「**英文表达：**」后的英文内容 */
+export function extractLabeledEnglish(body) {
+  if (!body) return ''
+  const match = body.match(
+    /\*\*英文表达：\*\*\s*\n+([\s\S]*?)(?=\n\s*\*\*[^*]+：\*\*|\n\s*###|\n\s*##|$)/i
+  )
+  if (match) return match[1].trim()
+  return extractFirstEnglishLine(body)
+}
+
+/** 解析中文转口语第 3 模块三种语气 */
+export function parseToneVersions(body) {
+  const daily = body.match(
+    /###\s*自然日常版[^\n]*\n([\s\S]*?)(?=###\s*随性口语版|###\s*礼貌稳妥版|$)/i
+  )
+  const casual = body.match(
+    /###\s*随性口语版[^\n]*\n([\s\S]*?)(?=###\s*礼貌稳妥版|$)/i
+  )
+  const polite = body.match(/###\s*礼貌稳妥版[^\n]*\n([\s\S]*)$/i)
+
+  return {
+    daily: daily?.[1]?.trim() || '',
+    casual: casual?.[1]?.trim() || '',
+    polite: polite?.[1]?.trim() || '',
+  }
+}
+
+/** 解析中文转口语第 6 模块句型卡片 */
+export function parsePatternCards(body) {
+  if (!body?.trim()) return []
+
+  const chunks = body
+    .split(/(?=\*\*句型：\*\*)/i)
+    .map((c) => c.trim())
+    .filter(Boolean)
+
+  if (chunks.length === 0) return []
+
+  return chunks.map((chunk) => {
+    const pattern =
+      chunk.match(/\*\*句型：\*\*\s*\n+([\s\S]*?)(?=\n\s*\*\*|$)/i)?.[1]?.trim() ||
+      ''
+    const meaning =
+      chunk
+        .match(/\*\*中文意思：\*\*\s*\n+([\s\S]*?)(?=\n\s*\*\*|$)/i)?.[1]
+        ?.trim() || ''
+    const example =
+      chunk
+        .match(/\*\*使用示例：\*\*\s*\n+([\s\S]*?)(?=\n\s*\*\*|$)/i)?.[1]
+        ?.trim() || ''
+    const translation =
+      chunk
+        .match(/\*\*中文翻译：\*\*\s*\n+([\s\S]*?)(?=\n\s*\*\*|$)/i)?.[1]
+        ?.trim() || ''
+
+    return { pattern, meaning, example, translation, raw: chunk }
+  }).filter((c) => c.pattern || c.raw)
+}

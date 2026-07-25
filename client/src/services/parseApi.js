@@ -6,15 +6,19 @@ function getApiBase() {
 }
 
 /**
- * 流式解析英文文本。
+ * 流式解析文本。
  * @param {string} text
  * @param {{
+ *   mode?: string,
  *   signal?: AbortSignal,
  *   onChunk?: (chunk: string) => void,
  *   onMode?: (mode: string) => void
  * }} options
  */
-export async function parseTextStream(text, { signal, onChunk, onMode } = {}) {
+export async function parseTextStream(
+  text,
+  { mode = 'auto', signal, onChunk, onMode } = {}
+) {
   const base = getApiBase()
   let response
 
@@ -22,7 +26,7 @@ export async function parseTextStream(text, { signal, onChunk, onMode } = {}) {
     response = await fetch(`${base}/api/parse`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, mode }),
       signal,
     })
   } catch (err) {

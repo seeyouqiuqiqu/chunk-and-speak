@@ -4,12 +4,18 @@ import toast from 'react-hot-toast'
 import InputPanel from './components/InputPanel.jsx'
 import OutputPanel from './components/OutputPanel.jsx'
 import { parseTextStream } from './services/parseApi.js'
-import { countEnglishWords, detectParseMode } from './utils/wordUtils.js'
+import {
+  PARSE_MODES,
+  containsChinese,
+  detectParseMode,
+  hasMeaningfulContent,
+} from './utils/wordUtils.js'
 
 const FIRST_BYTE_TIMEOUT_MS = 15000
 
 export default function App() {
   const [value, setValue] = useState('')
+  const [uiMode, setUiMode] = useState(PARSE_MODES.AUTO)
   const [content, setContent] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
@@ -38,20 +44,46 @@ export default function App() {
   const handleSubmit = useCallback(async () => {
     const trimmed = value.trim()
 
-    if (!trimmed) {
-      toast.error('请输入需要解析的英文内容')
-      return
-    }
-
-    const mode = detectParseMode(trimmed)
-    if (!mode || countEnglishWords(trimmed) < 1) {
-      toast.error('请输入有效的英文单词、短语或句子')
+    if (!trimmed || !hasMeaningfulContent(trimmed)) {
+      toast.error(
+        uiMode === PARSE_MODES.CHINESE_TO_ENGLISH
+          ? '请输入需要转换的中文内容'
+          : '请输入需要解析的内容'
+      )
       return
     }
 
     if (trimmed.length > 10000) {
-      toast.error('文本过长，请控制在 10000 个字符以内')
+      toast.error('输入内容过长，请缩短后重试')
       return
+    }
+
+    let resolvedMode
+    try {
+      resolvedMode = detectParseMode(trimmed, uiMode)
+    } catch {
+      toast.error('不支持的解析模式')
+      return
+    }
+
+    if (resolvedMode === 'invalid') {
+      if (uiMode === PARSE_MODES.CHINESE_TO_ENGLISH) {
+        toast.error('请输入需要转换的中文内容')
+      } else if (uiMode === PARSE_MODES.ENGLISH) {
+        toast.error('请输入有效的英文单词、短语或句子')
+      } else {
+        toast.error('请输入有效的英文单词、短语、句子，或想表达的中文')
+      }
+      return
+    }
+
+    if (
+      uiMode === PARSE_MODES.ENGLISH &&
+      containsChinese(trimmed)
+    ) {
+      toast('当前内容以中文为主，建议切换到「中文转口语」模式', {
+        icon: '💡',
+      })
     }
 
     abortRef.current?.abort()
@@ -68,15 +100,20 @@ export default function App() {
     setIsLoading(true)
     setContent('')
     setError('')
-    setParseMode(mode)
+    setParseMode(resolvedMode)
 
     let gotFirstByte = false
 
     try {
       await parseTextStream(trimmed, {
+        mode: uiMode,
         signal: controller.signal,
         onMode: (serverMode) => {
-          if (serverMode === 'vocabulary' || serverMode === 'chunk') {
+          if (
+            serverMode === PARSE_MODES.VOCABULARY ||
+            serverMode === PARSE_MODES.CHUNK ||
+            serverMode === PARSE_MODES.CHINESE_TO_ENGLISH
+          ) {
             setParseMode(serverMode)
           }
         },
@@ -109,15 +146,13 @@ export default function App() {
       setIsLoading(false)
       abortRef.current = null
     }
-  }, [value, clearTimers])
+  }, [value, uiMode, clearTimers])
 
-  // 自动滚动到输出区底部（轻量，避免跳动）
   useEffect(() => {
     if (!isLoading || !outputRef.current) return
     outputRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [content, isLoading])
 
-  // Ctrl/Cmd + Enter 提交
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key !== 'Enter') return
@@ -139,7 +174,7 @@ export default function App() {
               Chunk & Speak
             </h1>
             <p className="mt-0.5 text-sm text-amber-100 md:text-base">
-              把英文拆成能直接开口使用的语块
+              语块拆解 · 词汇精讲 · 中文转地道口语
             </p>
           </div>
         </div>
@@ -152,6 +187,8 @@ export default function App() {
           onSubmit={handleSubmit}
           onStop={handleStop}
           isLoading={isLoading}
+          uiMode={uiMode}
+          onUiModeChange={setUiMode}
         />
         <div ref={outputRef}>
           <OutputPanel

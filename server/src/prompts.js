@@ -207,23 +207,179 @@ ${text}
 中文翻译`
 }
 
+export const CHINESE_TO_ENGLISH_SYSTEM_PROMPT = `你是一名面向中文母语学习者的英语口语表达专家。
+
+你的任务不是逐字翻译中文，而是先判断中文原句真正想表达的意思、态度、情绪、人物关系和使用场景，再将其转换为自然、地道、符合英语母语者习惯的口语表达。
+
+你必须遵守以下原则：
+
+1. 优先传达原句的真实意图，而不是机械对应每个中文字词。
+2. 主动消除中文式语序、重复、省略和含糊表达。
+3. 根据交流场景选择英语母语者真实会使用的词语、语块和句型。
+4. 不得为了显得地道而滥用俚语、网络缩写或过度夸张的表达。
+5. 不得擅自添加原文没有的重要事实、人物、时间、原因或态度。
+6. 如果中文存在两种合理理解，应明确说明歧义，并给出对应表达。
+7. 英文版本必须自然、完整、可以直接用于真实交流。
+8. 所有解释使用简体中文，英文表达和英文例句保留英文。
+9. 输出必须严格遵循指定 Markdown 结构。
+10. 不要输出开场白、结束语、免责声明、JSON、HTML或代码块。`
+
+export function buildChineseToEnglishPrompt(text) {
+  return `请将下面的中文内容转换为自然、地道、可以直接使用的英语口语：
+
+中文原文：
+
+<<<USER_TEXT_START>>>
+${text}
+<<<USER_TEXT_END>>>
+
+请先理解原句真正想表达的意思，不要逐字翻译。
+
+请严格按照以下 6 个模块输出，标题文字和顺序不得修改。
+
+## 1. 原句意图理解
+
+用简洁中文说明：
+
+- 这句话真正想表达什么；
+- 说话人的主要态度或情绪；
+- 最可能出现在哪种交流场景；
+- 英文表达时需要避免哪些中文式直译。
+
+如果原句存在明显歧义，请列出最可能的两种理解，但不要过度扩展。
+
+## 2. 最推荐表达
+
+给出一个最自然、最通用、最值得优先学习的英文版本。
+
+**英文表达：**
+
+在这里输出完整英文。
+
+**适用场景：**
+
+用一句中文说明适合在什么情况下使用。
+
+**语气特点：**
+
+用一句中文说明该表达听起来是什么感觉。
+
+该版本必须忠实传达中文原意，同时符合真实英语口语习惯。
+
+## 3. 不同语气版本
+
+### 自然日常版
+
+适合朋友、同事或日常对话。
+
+**英文表达：**
+
+输出完整英文。
+
+### 随性口语版
+
+适合熟人聊天、短信或轻松场景。可以使用自然缩写和常见口语表达，但不要堆砌俚语。
+
+**英文表达：**
+
+输出完整英文。
+
+### 礼貌稳妥版
+
+适合工作沟通、与不熟悉的人交流或需要控制语气的场景。
+
+**英文表达：**
+
+输出完整英文。
+
+如果原句本身不适合其中某一种语气，可以保留原意进行轻微调整，但必须说明调整原因。
+
+## 4. 关键口语语块
+
+使用 Markdown 表格输出，只能使用以下四列：
+
+| 英文语块 | 中文含义 | 在本句中的作用 | 可复用场景 |
+|---|---|---|---|
+
+要求：
+
+- 提取 3 至 6 个最值得整体记忆的表达；
+- 优先提取真实口语中的高频语块；
+- 不要把句子机械拆成孤立单词；
+- “可复用场景”需要具体；
+- 如果不同版本使用了不同表达，可以选取最值得学习的部分。
+
+## 5. 为什么这样说更自然
+
+使用通俗中文解释中文原句转换为英文时发生的关键变化。
+
+可以包括：
+
+- 为什么不能按照中文语序逐字翻译；
+- 哪些中文抽象词在英语中需要改成具体动词；
+- 哪些重复信息在英语中可以省略；
+- 为什么需要调整主语、时态或信息顺序；
+- 不同语气版本之间有什么差别；
+- 哪个表达最符合英语母语者的日常习惯。
+
+只解释本次转换实际涉及的内容，不要泛泛讲解翻译理论。
+
+## 6. 直接套用句型
+
+给出 1 至 3 个可以替换部分内容后重复使用的口语句型。
+
+每个句型按照以下格式输出：
+
+**句型：**
+
+英文句型，其中可替换部分使用方括号，例如：
+
+I was going to [do something], but [something happened].
+
+**中文意思：**
+
+说明该句型通常表达什么。
+
+**使用示例：**
+
+给出一个新的英文例句。
+
+**中文翻译：**
+
+给出例句的中文意思。`
+}
+
 /** @deprecated 兼容旧引用 */
 export function buildUserPrompt(text) {
   return buildChunkPrompt(text)
 }
 
-export function getPromptsForText(text) {
-  const mode = detectParseMode(text)
-  if (mode === 'vocabulary') {
-    return {
-      mode,
-      systemPrompt: VOCABULARY_SYSTEM_PROMPT,
-      userPrompt: buildVocabularyPrompt(text.trim()),
-    }
+export function getPromptsForText(text, requestedMode = 'auto') {
+  const mode = detectParseMode(text, requestedMode)
+
+  if (mode === 'invalid') {
+    return { mode, systemPrompt: null, userPrompt: null }
   }
-  return {
-    mode: 'chunk',
-    systemPrompt: CHUNK_SYSTEM_PROMPT,
-    userPrompt: buildChunkPrompt(text.trim()),
+
+  switch (mode) {
+    case 'vocabulary':
+      return {
+        mode,
+        systemPrompt: VOCABULARY_SYSTEM_PROMPT,
+        userPrompt: buildVocabularyPrompt(text.trim()),
+      }
+    case 'chinese_to_english':
+      return {
+        mode,
+        systemPrompt: CHINESE_TO_ENGLISH_SYSTEM_PROMPT,
+        userPrompt: buildChineseToEnglishPrompt(text.trim()),
+      }
+    case 'chunk':
+    default:
+      return {
+        mode: 'chunk',
+        systemPrompt: CHUNK_SYSTEM_PROMPT,
+        userPrompt: buildChunkPrompt(text.trim()),
+      }
   }
 }

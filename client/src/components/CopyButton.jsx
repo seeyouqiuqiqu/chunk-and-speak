@@ -1,7 +1,11 @@
 import { Copy } from 'lucide-react'
 import toast from 'react-hot-toast'
 
-export default function CopyButton({ text, label = '复制内容' }) {
+export default function CopyButton({
+  text,
+  label = '复制内容',
+  successMessage = '已复制到剪贴板',
+}) {
   const handleCopy = async () => {
     if (!text?.trim()) {
       toast.error('暂无可复制内容')
@@ -10,7 +14,7 @@ export default function CopyButton({ text, label = '复制内容' }) {
 
     try {
       await navigator.clipboard.writeText(text.trim())
-      toast.success('已复制到剪贴板')
+      toast.success(successMessage)
     } catch {
       toast.error('复制失败，请手动选择文本')
     }
