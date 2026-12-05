@@ -1,5 +1,5 @@
 {
-  "name": "chunk-and-speak-server",
+  "name": "phrasecraft-server",
   "private": true,
   "version": "1.0.0",
   "type": "module",

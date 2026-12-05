@@ -17,3 +17,15 @@ add_feature_02.md
 # 架构/设计说明（仅本地保留）
 docs/CODE_DESIGN.md
 docs/
+
+# Server-side private notebook storage
+server/data/
+backups/
+server/.local-login.txt
+
+# Environment variants and private verification artifacts
+.env.*
+!.env.example
+verification-runs/
+*.pem
+*.key

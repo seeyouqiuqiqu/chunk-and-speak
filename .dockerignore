@@ -1,0 +1,15 @@
+.git
+**/node_modules
+**/.env
+**/data
+client/dist
+verification-runs
+
+**/.env.*
+**/.local-login.txt
+backups
+**/*.pem
+**/*.key
+**/*.log
+.agents
+.codex

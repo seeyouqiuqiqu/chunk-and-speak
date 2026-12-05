@@ -1,7 +1,7 @@
 const STREAM_ERROR_MARK = '[STREAM_ERROR]'
 
 function getApiBase() {
-  const configured = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '')
+  const configured = import.meta.env?.VITE_API_BASE_URL?.replace(/\/$/, '')
   return configured || ''
 }
 
@@ -25,6 +25,7 @@ export async function parseTextStream(
   try {
     response = await fetch(`${base}/api/parse`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, mode }),
       signal,
@@ -62,17 +63,22 @@ export async function parseTextStream(
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let full = ''
+  let pending = ''
 
   while (true) {
     const { done, value } = await reader.read()
-    if (done) break
+    if (done) {
+      pending += decoder.decode()
+      break
+    }
 
     const chunk = decoder.decode(value, { stream: true })
     if (!chunk) continue
 
     // 流中错误标记：不写入正文
-    if (chunk.includes(STREAM_ERROR_MARK) || full.includes(STREAM_ERROR_MARK)) {
-      const combined = full + chunk
+    pending += chunk
+    if (pending.includes(STREAM_ERROR_MARK)) {
+      const combined = full + pending
       const idx = combined.indexOf(STREAM_ERROR_MARK)
       const safe = combined.slice(0, idx)
       const errMsg =
@@ -87,9 +93,16 @@ export async function parseTextStream(
       throw error
     }
 
-    full += chunk
-    onChunk?.(chunk)
+    // 仅保留可能属于错误标记的尾部，避免标记横跨网络分片时泄漏到正文。
+    let keep = Math.min(STREAM_ERROR_MARK.length - 1, pending.length)
+    while (keep && !STREAM_ERROR_MARK.startsWith(pending.slice(-keep))) keep--
+    const ready = keep ? pending.slice(0, -keep) : pending
+    pending = keep ? pending.slice(-keep) : ''
+    full += ready
+    if (ready) onChunk?.(ready)
   }
 
+  full += pending
+  if (pending) onChunk?.(pending)
   return full
 }

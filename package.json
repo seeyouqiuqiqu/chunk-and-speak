@@ -1,13 +1,16 @@
 {
-  "name": "chunk-and-speak",
+  "name": "phrasecraft",
   "private": true,
   "version": "1.0.0",
-  "description": "英语语块拆解与口语转化器",
+  "description": "读懂语块，积累表达，把想法说得自然。",
   "scripts": {
     "install:all": "npm install && npm install --prefix client && npm install --prefix server",
     "dev": "concurrently -n server,client -c yellow,cyan \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
     "build": "npm run build --prefix client",
-    "start": "npm run start --prefix server"
+    "start": "npm run start --prefix server",
+    "test": "node --test server/tests/*.js client/tests/*.js",
+    "setup:auth": "node server/scripts/setup-auth.js",
+    "verify:real": "node server/scripts/verify-real-flow.js"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

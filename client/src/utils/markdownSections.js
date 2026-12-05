@@ -17,15 +17,32 @@ export function splitMainSections(markdown) {
   })
 }
 
+/** 去掉模型偶尔包在英文外的成对引号，避免复制结果带引号 */
+export function stripWrappingQuotes(text) {
+  const trimmed = (text || '').trim()
+  if (trimmed.length < 2) return trimmed
+  const first = trimmed[0]
+  const last = trimmed[trimmed.length - 1]
+  const pairs = [
+    ['"', '"'],
+    ['“', '”'],
+    ["'", "'"],
+  ]
+  if (pairs.some(([open, close]) => first === open && last === close)) {
+    return trimmed.slice(1, -1).trim()
+  }
+  return trimmed
+}
+
 /** 从口语版本块中提取英文改写（用于复制） */
 export function extractEnglishRewrite(body) {
   const match = body.match(
     /\*\*英文改写：\*\*\s*\n+([\s\S]*?)(?=\n\s*\*\*中文直译|\n\s*###|\n\s*##|$)/i
   )
-  if (match) return match[1].trim()
+  if (match) return stripWrappingQuotes(match[1])
   // 兜底：取第一个非空段落
   const para = body.split('\n\n').find((p) => /[a-zA-Z]/.test(p))
-  return para?.replace(/^[-*]\s*/, '').trim() || body.trim()
+  return stripWrappingQuotes(para?.replace(/^[-*]\s*/, '') || body)
 }
 
 /** 解析第 4 模块的两个版本（语块模式） */
@@ -124,8 +141,8 @@ export function extractLabeledEnglish(body) {
   const match = body.match(
     /\*\*英文表达：\*\*\s*\n+([\s\S]*?)(?=\n\s*\*\*[^*]+：\*\*|\n\s*###|\n\s*##|$)/i
   )
-  if (match) return match[1].trim()
-  return extractFirstEnglishLine(body)
+  if (match) return stripWrappingQuotes(match[1])
+  return stripWrappingQuotes(extractFirstEnglishLine(body))
 }
 
 /** 解析中文转口语第 3 模块三种语气 */

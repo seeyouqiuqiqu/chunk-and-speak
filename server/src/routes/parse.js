@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { requestModel, rateLimitMessage } from '../modelRequest.js'
 import { getPromptsForText } from '../prompts.js'
 import {
   containsChinese,
@@ -94,7 +95,7 @@ router.post('/', async (req, res) => {
   res.on('close', onClientClose)
 
   try {
-    const upstream = await fetch(`${baseURL}/chat/completions`, {
+    const upstream = await requestModel(`${baseURL}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -104,6 +105,9 @@ router.post('/', async (req, res) => {
         model,
         temperature: 0.5,
         stream: true,
+        // GLM-4.7 系列默认开启 Thinking；本工具需要直接输出正文，
+        // 关闭后首包更快，也避免 reasoning_content 造成空窗。
+        thinking: { type: 'disabled' },
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
@@ -116,33 +120,73 @@ router.post('/', async (req, res) => {
       clearTimeout(firstByteTimer)
       res.off('close', onClientClose)
       const status = getUpstreamErrorStatus(upstream.status)
+      let upstreamDetail = ''
+      try {
+        upstreamDetail = (await upstream.text()).slice(0, 500)
+      } catch {
+        // ignore
+      }
+      if (upstreamDetail) {
+        const redacted = apiKey ? upstreamDetail.split(apiKey).join('[REDACTED]') : upstreamDetail
+        console.error(`[parse] upstream ${upstream.status}: ${redacted}`)
+      } else {
+        console.error(`[parse] upstream ${upstream.status}`)
+      }
       if (upstream.status === 429) {
-        return res.status(429).json({ error: '当前请求较多，请稍后再试' })
+        return res.status(429).json({ error: rateLimitMessage(upstreamDetail) })
+      }
+      if (upstream.status === 401 || upstream.status === 403) {
+        return res.status(status).json({
+          error: '模型服务鉴权失败，请检查 server/.env 中的 AI_API_KEY',
+        })
+      }
+      if (upstream.status === 404) {
+        return res.status(status).json({
+          error: '模型或接口地址不可用，请检查 AI_MODEL 与 AI_BASE_URL',
+        })
       }
       return res.status(status).json({ error: '解析服务暂时不可用，请检查服务配置' })
     }
-
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8')
-    res.setHeader('Cache-Control', 'no-cache')
-    res.setHeader('Connection', 'keep-alive')
-    res.setHeader('X-Accel-Buffering', 'no')
-    res.setHeader('X-Parse-Mode', mode)
-    res.setHeader('Access-Control-Expose-Headers', 'X-Parse-Mode')
-    res.flushHeaders?.()
 
     const reader = upstream.body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
     let sentFirstByte = false
+    let finished = false
+
+    const consumeLine = (line) => {
+      const trimmedLine = line.trim()
+      if (!trimmedLine.startsWith('data:')) return
+      const data = trimmedLine.slice(5).trim()
+      if (!data) return
+      if (data === '[DONE]') { finished = true; return }
+      let parsed
+      try { parsed = JSON.parse(data) } catch { return }
+      if (parsed.error) throw new Error('upstream_stream_error')
+      const content = parsed.choices?.[0]?.delta?.content
+      if (content) {
+        if (!sentFirstByte) {
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+          res.setHeader('Cache-Control', 'no-cache')
+          res.setHeader('Connection', 'keep-alive')
+          res.setHeader('X-Accel-Buffering', 'no')
+          res.setHeader('X-Parse-Mode', mode)
+          res.setHeader('Access-Control-Expose-Headers', 'X-Parse-Mode')
+        }
+        sentFirstByte = true
+        clearTimeout(firstByteTimer)
+        // 生成中停滞也须可超时退出；心跳与空 delta 不算有效内容。
+        firstByteTimer = setTimeout(() => upstreamController.abort('stream_timeout'), timeoutMs)
+        res.write(content)
+      }
+    }
 
     while (true) {
       const { done, value } = await reader.read()
-      if (done) break
-
-      if (!sentFirstByte) {
-        sentFirstByte = true
-        clearTimeout(firstByteTimer)
-        firstByteTimer = null
+      if (done) {
+        buffer += decoder.decode()
+        if (buffer) consumeLine(buffer)
+        break
       }
 
       buffer += decoder.decode(value, { stream: true })
@@ -150,23 +194,16 @@ router.post('/', async (req, res) => {
       buffer = lines.pop() || ''
 
       for (const line of lines) {
-        const trimmedLine = line.trim()
-        if (!trimmedLine.startsWith('data:')) continue
-        const data = trimmedLine.slice(5).trim()
-        if (!data || data === '[DONE]') continue
-
-        try {
-          const parsed = JSON.parse(data)
-          const content = parsed.choices?.[0]?.delta?.content
-          if (content) {
-            res.write(content)
-          }
-        } catch {
-          // 忽略无法解析的 SSE 行
-        }
+        consumeLine(line)
+        if (finished) break
+      }
+      if (finished) {
+        await reader.cancel()
+        break
       }
     }
 
+    if (!sentFirstByte) throw new Error('upstream_empty_response')
     res.end()
   } catch (err) {
     clearTimeout(firstByteTimer)
@@ -191,7 +228,7 @@ router.post('/', async (req, res) => {
 
     console.error('[parse] upstream error:', err?.message || err)
     if (!res.headersSent) {
-      return res.status(500).json({ error: '解析服务暂时不可用，请检查服务配置' })
+      return res.status(502).json({ error: '解析服务暂时不可用，请检查服务配置' })
     }
     try {
       res.write('\n\n[STREAM_ERROR]解析过程中发生错误，请重试。')
